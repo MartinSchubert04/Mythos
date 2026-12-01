@@ -92,9 +92,11 @@
   const seriesId = id.split(":")[0];
 
   // ---- constantes anti-trabas
-  const STUCK_MS = 15_000; // esperando mas que esto y con poca velocidad: ofrecer otro stream
+  // Antes 15 s (20 s al arrancar) y 45 s: muchas veces el cartel salia y, con "Seguir esperando",
+  // arrancaba enseguida. Se le dan 15 s mas a todo.
+  const STUCK_MS = 30_000; // esperando mas que esto y con poca velocidad: ofrecer otro stream
   const SLOW_BPS = 1.5e6; // "poca velocidad" (1,5 MB/s)
-  const START_GIVEUP_MS = 45_000; // sin primer cuadro en 45 s: ofrecer otro aunque baje rapido
+  const START_GIVEUP_MS = 60_000; // sin primer cuadro en 60 s: ofrecer otro aunque baje rapido
   const BUFFER_GOAL_S = 8; // lo que se muestra como 100 % al esperar
   // Trabado aunque los datos ya estan (en el server o en el buffer del video): la conexion del
   // <video> quedo colgada. Se reconecta en la misma posicion, como salir y volver a entrar.

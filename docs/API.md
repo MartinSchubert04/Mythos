@@ -130,7 +130,9 @@ type Stream = {
   size_bytes?: number;
   seeders?: number;
   source?: string;             // "ThePirateBay", "YTS", ...
-  tags: string[];              // "HDR", "DV", "HEVC", "x264", "10bit", "Atmos", "5.1", "REMUX", "WEB-DL"...
+  tags: string[];              // edition first ("EXTENDED", "DIRECTOR'S CUT", "UNRATED", "THEATRICAL",
+                               // "IMAX", "REMASTERED"), then "HDR", "DV", "HEVC", "x264", "10bit",
+                               // "Atmos", "5.1", "REMUX", "WEB-DL", "BluRay"... (name and file names)
   languages: string[];         // flags/languages Torrentio provides ("🇪🇸", "multi"...)
   cached?: boolean;            // in the Real-Debrid cache or already downloaded on the server
   score: number;               // higher = better. The list comes sorted by score desc.

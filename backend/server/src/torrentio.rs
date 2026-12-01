@@ -315,7 +315,8 @@ pub fn parse_stream(raw: &Value, rd_key: Option<&str>) -> Option<Stream> {
         inner_file.as_deref().unwrap_or_default(),
         file_name.as_deref().unwrap_or_default()
     ));
-    let mut tags = Vec::new();
+    // La edición primero: es lo que más cambia qué se ve (y en la tele el nombre entero no se lee).
+    let mut tags: Vec<String> = edition_tags(&hay).into_iter().map(str::to_string).collect();
     for t in &name_tags {
         let t = if t.contains("3D") { "3D" } else { t };
         push_unique(&mut tags, t);
@@ -446,6 +447,34 @@ fn push_unique(tags: &mut Vec<String>, t: &str) {
     }
 }
 
+/// La edición de la película según el nombre: extendida, del director, sin censura, la de cine,
+/// IMAX, remasterizada. `hay` en minúsculas.
+fn edition_tags(hay: &str) -> Vec<&'static str> {
+    // "Directors.Cut", "Director's-Cut": separadores a espacio para buscar frases.
+    let flat: String = hay.chars().map(|c| if matches!(c, '.' | '_' | '-' | '[' | ']' | '(' | ')') { ' ' } else { c }).collect();
+    let flat = flat.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut out = Vec::new();
+    if has(&flat, "extended") {
+        out.push("EXTENDED");
+    }
+    if ["director's cut", "directors cut", "director s cut", "director cut"].iter().any(|n| has(&flat, n)) {
+        out.push("DIRECTOR'S CUT");
+    }
+    if has(&flat, "unrated") || has(&flat, "uncut") {
+        out.push("UNRATED");
+    }
+    if has(&flat, "theatrical") {
+        out.push("THEATRICAL");
+    }
+    if has(&flat, "imax") {
+        out.push("IMAX");
+    }
+    if has(&flat, "remastered") {
+        out.push("REMASTERED");
+    }
+    out
+}
+
 fn tags_from_text(hay: &str, tags: &mut Vec<String>) {
     let any = |ns: &[&str]| ns.iter().any(|n| has(hay, n));
     if any(&["hdr10+", "hdr10plus"]) || hay.contains("hdr10+") {
@@ -521,6 +550,20 @@ mod tests {
         let keys: Vec<&str> = p.streams.iter().map(|s| s.key.as_str()).collect();
         assert_eq!(keys, ["9ede7c67f9ab4860aed64aa64f288fe20d10d151:0", "9ede7c67f9ab4860aed64aa64f288fe20d10d151:1"]);
         assert_eq!(p.streams[0].seeders, Some(40));
+    }
+
+    #[test]
+    fn edition_from_name() {
+        let t = |s: &str| edition_tags(&format!(" {} ", s.to_ascii_lowercase()));
+        assert_eq!(t("The.Lord.of.the.Rings.The.Two.Towers.2002.Extended.2160p.UHD.BluRay"), ["EXTENDED"]);
+        assert_eq!(t("Blade Runner 1982 The Final Cut REMASTERED 1080p"), ["REMASTERED"]);
+        assert_eq!(t("Kingdom.of.Heaven.2005.Directors.Cut.1080p"), ["DIRECTOR'S CUT"]);
+        assert_eq!(t("Watchmen (2009) Director's Cut [1080p]"), ["DIRECTOR'S CUT"]);
+        assert_eq!(t("Dune.Part.Two.2024.IMAX.2160p"), ["IMAX"]);
+        assert_eq!(t("Movie.2010.UNRATED.Theatrical.Cut.720p"), ["UNRATED", "THEATRICAL"]);
+        // Sin pegarse a otras palabras.
+        assert!(t("The.Extendeds.2020.1080p").is_empty());
+        assert!(t("The.Matrix.1999.1080p.BluRay.x264").is_empty());
     }
 
     #[test]

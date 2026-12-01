@@ -139,6 +139,7 @@ export default {
   "browse.streams.copied": "Link copied. It includes your session, so don't share it.",
   "browse.streams.instant": "Instant",
   "browse.streams.best": "Best",
+  "browse.streams.showMore": "Show {n} more · {left} left",
   "browse.streams.more": "More",
   "browse.streams.moreOptions": "More options",
   "browse.streams.why.sameGroup": "Same group as last time",

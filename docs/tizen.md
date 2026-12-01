@@ -106,6 +106,13 @@ Measured on the TV (home screen with the rows already loaded, 25 arrow presses):
 frames over 50 ms, key→frame p90 390–440 ms, 62–67 long tasks; after ~55 frames/s,
 16–18, 234–241 ms and 13. Idle/navigating raster dropped from ~128 % to ~46 % of one core.
 
+- The stream list (`components/StreamList.svelte`, the title's panel and the player's) draws the
+  first 30 (they come best first) and "Show 50 more" adds the rest; in lite mode the rows don't
+  animate in one by one. A popular movie brings hundreds (The Matrix: 433). Measured on the PC
+  imitating the TV (headless Chrome, `?tv=1`, 960×540 at 2×, CPU 6× slower, production build),
+  opening the panel: before 13.6 s with the screen frozen up to 8.9 s; after 0.65 s and 0.35 s
+  (median of 4). Closing: 1.4 s → 0.25 s. Without the panel's slide it didn't change (left as is).
+
 ## Tools (once, on the PC)
 
 - **Tizen Studio CLI** (`web-cli_Tizen_Studio_6.1_windows-64.exe` from
