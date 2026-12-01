@@ -112,6 +112,8 @@ frames over 50 ms, key→frame p90 390–440 ms, 62–67 long tasks; after ~55 f
   imitating the TV (headless Chrome, `?tv=1`, 960×540 at 2×, CPU 6× slower, production build),
   opening the panel: before 13.6 s with the screen frozen up to 8.9 s; after 0.65 s and 0.35 s
   (median of 4). Closing: 1.4 s → 0.25 s. Without the panel's slide it didn't change (left as is).
+  On the TV itself (UN50DU7000, Tizen 9, through the inspector, 2026-12-01): opening 1.1 s (the first
+  time 1.6 s), closing 0.5 s; each "Show 50 more" ~0.75 s, so drawing the 433 at once was ~6.5 s.
 
 ## Tools (once, on the PC)
 
