@@ -34,6 +34,8 @@ export type UiPrefs = {
   subLang: string;
   /** Poner esos subtitulos tambien cuando el audio ya esta en ese idioma. */
   subAlways: boolean;
+  /** Sincronizar solos los subtitulos de OpenSubtitles con el audio (lib/subsync.ts). */
+  subSync: boolean;
   /** Tamaño de los subtitulos en % (100 = normal). */
   subSize: number;
   /** Opacidad del fondo detras de cada linea, en % (0 = sin fondo, solo sombra). */
@@ -59,6 +61,7 @@ const KEY = "mythos.prefs";
 const defaults = (): UiPrefs => ({
   subLang: "spa", // español por defecto, como la interfaz
   subAlways: false,
+  subSync: true,
   subSize: 100,
   subBg: 35,
   subPos: 8,
@@ -75,7 +78,7 @@ const defaults = (): UiPrefs => ({
 export const prefs = $state<UiPrefs>(readJson(KEY, defaults()));
 
 /** Las que viajan al server. */
-const SYNCED = ["subLang", "subAlways", "subSize", "subBg", "subPos", "autoplayNext", "audioLang", "hideSpoilers", "reduceMotion"] as const;
+const SYNCED = ["subLang", "subAlways", "subSync", "subSize", "subBg", "subPos", "autoplayNext", "audioLang", "hideSpoilers", "reduceMotion"] as const;
 
 function applyMotion() {
   document.documentElement.toggleAttribute("data-reduce-motion", prefs.reduceMotion);

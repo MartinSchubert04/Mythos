@@ -32,6 +32,13 @@ export default {
   "player.toast.compat": "Switching to compatible playback…",
   "player.toast.reconnecting": "Reconnecting playback…",
   "player.toast.subsFailed": "Couldn't load those subtitles",
+  "player.toast.subsSynced": "Subtitles synced to the audio ({d})",
+  "player.toast.subsResynced": "Subtitles re-synced ({d})",
+  "player.toast.subsBetterVersion": "Subtitles: switched to version {n}, which fits this file better",
+  "player.sync.trying": "Syncing to the audio…",
+  "player.sync.done": "Synced to the audio",
+  "player.sync.failed": "Couldn't sync automatically: adjust the delay by hand",
+  "player.sync.tip": "Mythos matches the lines against the voices in the movie and shifts them, also when the subtitle is for another cut (extended, theatrical) or frame rate. The delay above is added on top.",
   "player.copyFailed": "Couldn't copy the link",
 
   "player.flash.normalSpeed": "Normal speed",

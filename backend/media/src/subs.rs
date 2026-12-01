@@ -120,6 +120,49 @@ pub async fn serve(e: &Engine, s: Arc<PlaySession>, idx: usize) -> Response {
     vtt(complete_cues(&b), true)
 }
 
+/// Las líneas (inicio, fin) del subtítulo interno de texto más completo que ya esté extraído
+/// entero, para usarlo de referencia al sincronizar uno externo (`speech`). Se descartan los
+/// "forced" y los que tienen muy pocas líneas comparado con el que se sincroniza (`n`).
+pub async fn reference_cues(e: &Engine, s: &PlaySession, n: usize) -> Option<Vec<(f64, f64)>> {
+    let tracks: Vec<usize> = s
+        .probe
+        .lock()
+        .unwrap()
+        .as_ref()?
+        .subs
+        .iter()
+        .filter(|t| TEXT_CODECS.contains(&t.codec.as_str()) && !t.title.as_deref().unwrap_or("").to_lowercase().contains("forced"))
+        .map(|t| t.index)
+        .collect();
+    let mut best: Option<Vec<(f64, f64)>> = None;
+    for idx in tracks {
+        let Ok(b) = tokio::fs::read(cache_path(e, s, idx)).await else { continue };
+        let cues = vtt_times(&String::from_utf8_lossy(&b));
+        if best.as_ref().is_none_or(|x| cues.len() > x.len()) {
+            best = Some(cues);
+        }
+    }
+    best.filter(|c| c.len() >= 100.max(n / 3))
+}
+
+/// Tiempos de las líneas de un WebVTT.
+pub fn vtt_times(text: &str) -> Vec<(f64, f64)> {
+    fn ts(s: &str) -> Option<f64> {
+        let mut t = 0.0;
+        for p in s.trim().replace(',', ".").split(':') {
+            t = t * 60.0 + p.parse::<f64>().ok()?;
+        }
+        Some(t)
+    }
+    text.lines()
+        .filter_map(|l| {
+            let (a, b) = l.split_once("-->")?;
+            Some((ts(a)?, ts(b.split_whitespace().next()?)?))
+        })
+        .filter(|(a, b)| b >= a)
+        .collect()
+}
+
 /// Deja solo los bloques terminados (hasta la última línea en blanco) para no cortar un cue.
 pub fn complete_cues(b: &[u8]) -> Vec<u8> {
     let text = String::from_utf8_lossy(b);
@@ -213,6 +256,12 @@ pub async fn forget_torrent(dir: &Path, hash: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_vtt_times() {
+        let v = "WEBVTT\n\n00:01.500 --> 00:03.000\nHola\n\n01:02:03.250 --> 01:02:04.000 line:90%\nChau\n";
+        assert_eq!(vtt_times(v), vec![(1.5, 3.0), (3723.25, 3724.0)]);
+    }
 
     #[test]
     fn partial_cues() {

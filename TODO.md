@@ -61,3 +61,19 @@ stopped painting the page. Tested in a separate desktop instance with the real s
 - [ ] **Does it also happen in Chrome/Edge on Windows?** Test the web app with a letterboxed
       movie, >8 s with the controls hidden, and move the mouse. If it happens, remove the `desk`
       condition (so the rule applies to everyone).
+
+## Automatic subtitle sync (2026-12-01)
+
+Tested on the PC: the algorithm with the real audio of The Two Towers Extended (shifts, fps,
+inserted scenes, theatrical "CD1" subtitles from OpenSubtitles, partial reference, subtitles of
+other movies), the endpoint against a remote file, and the whole Player in headless Chrome with
+The Matrix (YIFY 720p, a 25 fps Spanish subtitle: synced at +22 s, re-synced after a seek to 1:00:00).
+
+- [ ] **HLS (transcode) mode**: the same with a file the browser can't play directly (the lines
+      follow `offset + currentTime`; check they stay in time after a seek).
+- [ ] **Internal text subtitle as reference**: a file with an English SRT inside (WEB-DL) and an
+      OpenSubtitles one in Spanish; the response should say `source: "subtitle"`.
+- [ ] **On the TV and on Android**: the toast and the "Sincronizado con el audio" line in the menu.
+- [ ] **The Lord of the Rings Extended on the server**: with Spanish, OpenSubtitles only has "CD1"
+      (theatrical) and "CD3" (extended): check that the CD1 follows the added scenes and that,
+      when it ends, it switches to the CD3 once the movie gets there.

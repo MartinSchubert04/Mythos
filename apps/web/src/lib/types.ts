@@ -130,6 +130,20 @@ export type MediaStatus = {
 
 /** Miniaturas para la vista previa al adelantar (`GET /api/media/{session}/thumbs`, docs/API.md).
  *  La `i` representa el tramo [i * interval_s, (i + 1) * interval_s). */
+/** POST /api/media/{session}/subs/sync (docs/API.md, "Subtitle sync"). */
+export type SubSync = {
+  source: "audio" | "subtitle";
+  /** Tiempo en el video = tiempo del subtitulo × ratio + offset_s del tramo. */
+  ratio: number;
+  segments: { first: number; last: number; offset_s: number }[];
+  score: number;
+  null_score: number;
+  base_score: number;
+  known_s: number;
+  confident: boolean;
+  pending_s: number;
+};
+
 export type ThumbsIndex = {
   interval_s: number;
   count: number;

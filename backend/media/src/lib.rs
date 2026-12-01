@@ -16,6 +16,8 @@
 //! - `stream`: ffmpeg/ffprobe leen por un endpoint local, así la prioridad de piezas los alcanza.
 //! - `hls`: segmentos que esperan a existir en vez de dar 404.
 //! - `thumbs`: miniaturas para la vista previa al adelantar, de lo ya bajado y sin competir.
+//! - `subsync` / `speech`: sincronización automática de subtítulos externos contra la voz del
+//!   audio (o un subtítulo interno), por tramos (versiones extendidas, archivos "CD1/CD2") y fps.
 
 mod cache;
 mod engine;
@@ -24,8 +26,10 @@ mod http;
 mod probe;
 mod session;
 mod sniff;
+mod speech;
 mod stream;
 mod subs;
+pub mod subsync;
 mod thumbs;
 mod util;
 mod window;

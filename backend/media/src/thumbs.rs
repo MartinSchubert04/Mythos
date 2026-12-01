@@ -389,7 +389,7 @@ async fn extract(e: &Engine, s: &PlaySession, j: &Job, i: usize, t: f64) -> Resu
 }
 
 /// Las miniaturas nunca le sacan CPU a nadie: prioridad más baja del sistema.
-fn lowest_priority(cmd: &mut tokio::process::Command) {
+pub(crate) fn lowest_priority(cmd: &mut tokio::process::Command) {
     #[cfg(windows)]
     {
         // CREATE_NO_WINDOW | IDLE_PRIORITY_CLASS

@@ -413,12 +413,61 @@ Routes mounted from the media crate, with auth (Bearer or `?t=`):
 | GET | `/api/media/{session}/hls/index.m3u8` | `?start=<s>&audio=<idx>`: HLS playlist starting at `start` (to seek in transcode mode the UI reloads with another `start` and adds the offset; in remux, the one from `#MYTHOS-ORIGIN:`) |
 | GET | `/api/media/{session}/hls/{segment}` | `.ts` or `.m4s` segments |
 | GET | `/api/media/{session}/subs/{index}.vtt` | internal subtitle as WebVTT. If extraction hasn't finished in ~20 s (or earlier, if the file is half downloaded and ffmpeg has been waiting for pieces for ~3 s) it returns what there is (valid VTT from the start) with the header `X-Mythos-Partial: true`; the UI requests it again every 5 s to complete it. It's stored as complete only if it finished with the whole file downloaded and the session open |
+| POST | `/api/media/{session}/subs/sync` | `{cues: [start_s, end_s][], at: number, audio?: number}` → `SubSync` (below): aligns an external subtitle with the voices of the file. 400 invalid cues, 409 duration not known yet, 501 without ffmpeg |
 | GET | `/api/media/{session}/status` | `MediaStatus` |
 | GET | `/api/media/{session}/thumbs` | `ThumbsIndex` (below): the thumbnails for the seek preview. The first time it starts generation in the background. 404 if the duration isn't known yet (request again), 501 without ffmpeg (the bar without thumbnail) |
 | GET | `/api/media/{session}/thumbs/{i}.jpg` | thumbnail `i` (JPEG, `Cache-Control: private, max-age=86400`); 404 if it isn't there yet |
 | DELETE | `/api/media/{session}` | 204 (stops ffmpeg; the torrent stays in cache) |
 | GET | `/api/media/subs/external` | `?u=<OpenSubtitles url>` → VTT (gz/srt → vtt) — done by the server |
 | GET | `/api/media/img` | `?u=<https url from *.metahub.space>&w=<width>` → the image scaled down to 320/480/640/960/1280 px wide (the first ≥ `w`, JPEG), or the original if it's already small or has transparency. Cached on disk (`<data>/img-cache`, cap of 512 MB on server and 96 MB in local, least used ones are deleted) with `Cache-Control: private, max-age=2592000, immutable`. 400 if it's not from metahub, 502 if metahub fails |
+
+**Subtitle sync** (`media/src/subsync.rs` the algorithm, `media/src/speech.rs` the I/O,
+`apps/web/src/lib/subsync.ts` and `views/Player.svelte` the UI). OpenSubtitles subtitles are often
+for another release: shifted, at another frame rate (23.976 / 24 / 25), for the theatrical cut on an
+extended one (offset grows at each added scene) or split in "CD1/CD2" files. The UI sends the lines
+of the external subtitle it put; the server answers with a speed and per-segment offsets:
+
+```ts
+type SubSync = {
+  source: "audio" | "subtitle"; // reference used (a complete internal text subtitle wins)
+  ratio: number;                // video time = subtitle time × ratio + offset_s of its segment
+  segments: { first: number; last: number; offset_s: number }[]; // line indexes as sent
+  score: number;      // net seconds of speech covered by the lines
+  null_score: number; // same subtitle reversed in time (no relation to the movie)
+  base_score: number; // without moving anything
+  known_s: number;    // seconds of reference known
+  confident: boolean; // score ≥ 8, ≥ 2 × null_score and > base_score: only then the UI applies it
+  pending_s: number;  // downloaded seconds around `at` whose speech is still to be extracted
+};
+```
+
+- **Reference**: a complete internal text subtitle (already extracted, not "forced", with at least a
+  third of the lines), or else the voices of the audio: a job per session extracts, with ffmpeg
+  (passive reader: only pieces already on disk, one at a time server-wide, lowest priority, never
+  while the session is buffering), 16 kHz mono (only the center channel in 5.1/7.1) of what's
+  downloaded within ±40 min of `at`, and runs the `earshot` voice detector (16 ms frames). For a
+  torrent it's kept in `<data>/subs/{hash}_{file}_a{track}.speech` (one byte per frame, ~900 KB for
+  4 h; deleted with the torrent). The request never waits for ffmpeg: it aligns with what's known.
+- **Algorithm** (like `alass`): dynamic programming over (line, offset) on a 0.4 s grid, offsets from
+  −¼ to +1 × the duration; keeping the previous line's offset is free and changing it costs 4 s of
+  "covered speech". Lines can't be reordered (a line never lands before the previous one: without
+  that, a song in the credits took hundreds of lines). Speech is measured against its ±15 s
+  surroundings (an even stretch attracts nothing) and outside the file counts as silence. The
+  speeds 23.976/24/25 are screened on a 1.6 s grid and only beat 1 with a 15 % margin; each segment
+  is then refined frame by frame. The result is cached until the lines or the known speech change.
+- **Measured** on The Two Towers Extended (4 h, real audio): shifts, 25↔23.976 fps and three
+  inserted scenes recovered exactly; theatrical "CD1" subtitles from OpenSubtitles land in ~11
+  segments that match, within ~0.2 s, an alignment against an independent synced subtitle; with
+  only 2–20 min of reference it is confident less often but was never wrong (96 windows); subtitles
+  of other movies: 0 confident out of 56. ~1.4 s of CPU per request (4 h movie, 2000 lines).
+- **UI**: on by default (`subSync`, Settings → Subtitles). After loading an external subtitle it asks
+  every 20 s (40 s with nothing left to read) until confident, then every 2 min (new speech known,
+  cuts further ahead); a toast when it first applies, or when the line on screen moves > 0.5 s.
+  The result is remembered per file and subtitle on the device (`mythos.subSync`) and the manual
+  delay is added on top. If the subtitle was put automatically, with ≥ 15 min of reference it tries
+  up to 6 other versions of the language and switches to one that fits clearly better (+15 %) and
+  covers the current moment; again if the current one ends before the movie ("CD1" → "CD3"). The
+  winner is remembered (`mythos.subBest`) and picked first next time.
 
 **Learned preferences** (`server/src/taste.rs`, `plays` table): each `/api/play` with `meta_id`
 stores the release group (`[Group] ...` or `...-GROUP`, and Torrentio's `bingeGroup`), quality,

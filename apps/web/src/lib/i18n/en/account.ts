@@ -58,6 +58,7 @@ export default {
   "account.subs.large": "Large",
   "account.subs.huge": "Huge",
   "account.subs.always": "Also when the audio is already in that language",
+  "account.subs.sync": "Automatically sync OpenSubtitles subtitles to the audio",
   "account.subs.preview": "This is how subtitles will look.",
 
   "account.rd.stored": "Key stored · cached streams start instantly",

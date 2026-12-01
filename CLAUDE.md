@@ -23,6 +23,7 @@ login (nobody gets in without an account), admin mode to create them. Web, deskt
 | Performance: image sizes (`/api/media/img`), lite mode on weak devices, what to avoid | `apps/web/src/lib/images.ts`, `apps/web/src/lib/perf.ts`, `DESIGN.md` (5b and 7) |
 | Recommendations ("para vos" / "for you", home featured item, "Similares" / "More like this"): tastes, rotation every 6 h, with no tastes random from the Top 300 | `backend/server/src/recommend.rs`, `docs/API.md` ("Recommendations") |
 | Which preferences are per user (theme, palettes, glass, language, subtitles) and which per device (quality, volume, TV mode, lite mode), theme migration | `apps/web/src/lib/prefs.svelte.ts`, `apps/web/src/lib/quality.svelte.ts`, `apps/web/src/lib/themes.svelte.ts` |
+| Automatic subtitle sync (shift, fps, extended/theatrical cuts, "CD1/CD2"; reference = voices of the audio or an internal subtitle; picking the version that fits) | `backend/media/src/subsync.rs`, `backend/media/src/speech.rs`, `docs/API.md` ("Subtitle sync") |
 | Interface language (Spanish by default, English), how to add strings, translated server errors | `apps/web/src/lib/i18n.svelte.ts`, `apps/web/src/lib/i18n/server.ts` |
 
 ## Structure

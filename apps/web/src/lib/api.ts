@@ -17,6 +17,7 @@ import type {
   LogRow,
   MediaStatus,
   ThumbsIndex,
+  SubSync,
   Metrics,
   MetricsRange,
   Page,
@@ -423,6 +424,10 @@ export const api = {
   /** Miniaturas para la vista previa al adelantar. 404: todavia no (o un server viejo); 501: sin ffmpeg. */
   thumbs: (session: string, signal?: AbortSignal) =>
     req<ThumbsIndex>("GET", `/api/media/${session}/thumbs`, undefined, { signal, ...pinned(session) }),
+  /** Sincroniza un subtitulo externo contra la voz del archivo. 501: sin ffmpeg; 409: todavia no
+   *  se sabe la duracion. Las lineas van redondeadas a centesimas (el cuerpo queda chico). */
+  syncSub: (session: string, b: { cues: [number, number][]; at: number; audio?: number }) =>
+    req<SubSync>("POST", `/api/media/${session}/subs/sync`, b, pinned(session)),
   closeSession: (session: string) =>
     req<void>("DELETE", `/api/media/${session}`, undefined, { keepalive: true, ...pinned(session) }).catch(() => {}),
 

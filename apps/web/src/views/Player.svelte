@@ -69,8 +69,9 @@
   import { preferredAudio, sortByLang } from "../lib/streamlang";
   import { streamLink } from "../lib/external";
   import { toast } from "../lib/toast.svelte";
-  import type { ClientCaps, Episode, MediaStatus, MediaType, Meta, PlayInfo, Progress, Stream, ThumbsIndex } from "../lib/types";
+  import type { ClientCaps, Episode, MediaStatus, MediaType, Meta, PlayInfo, Progress, Stream, SubSync, ThumbsIndex } from "../lib/types";
   import { loadDelays, saveDelays } from "../lib/subdelay";
+  import { applyFit, differs, fitOf, loadBest, loadFits, offsetAt, saveBest, saveFits, type Fit } from "../lib/subsync";
   import { externalSub, prefetchSubs } from "../lib/subcache";
   import { cuesAt, parseVtt, type Cue } from "../lib/vtt";
 
@@ -158,6 +159,8 @@
   let subListLoading = $state(true);
   let subLoading = $state("");
   let subPartial = $state(false);
+  /** Las lineas tal como vinieron y las que se muestran (con la sincronizacion automatica, si hay). */
+  let rawCues: Cue[] = [];
   let cues: Cue[] = [];
   let subHtml = $state("");
   let audioSel = $state<number | null>(null);
@@ -395,6 +398,7 @@
     // se vuelve a elegir solo (el idioma de Settings).
     if (intSel && (!prev || prev.session_id !== next.session_id)) {
       subSel = "";
+      rawCues = [];
       cues = [];
       subHtml = "";
       subAuto = false;
@@ -407,6 +411,12 @@
       }
     }
     autoSub();
+    // Uno de OpenSubtitles sigue puesto en el archivo nuevo: su sincronizacion es otra.
+    if (subSel.startsWith("e:") && rawCues.length && (!prev || prev.session_id !== next.session_id)) {
+      cues = applyFit(rawCues, fitFor(subSel));
+      renderSub();
+      startSync(subSel);
+    }
     const pos = await at;
     if (destroyed || gen !== openGen) return;
     attach(pos);
@@ -1375,7 +1385,9 @@
       subAuto = true;
       return;
     }
-    const s = [...intSubs.filter((x) => !/forced/i.test(x.label)), ...extSubs].find((x) => x.lang === want && !autoFailed.has(x.id));
+    // De OpenSubtitles, primero la version que mejor encajo con este archivo la vez pasada.
+    const best = extSubs.find((x) => x.id === bestVersion[`${fileKey}|${want}`] && !autoFailed.has(x.id));
+    const s = [...intSubs.filter((x) => !/forced/i.test(x.label)), ...(best ? [best] : []), ...extSubs].find((x) => x.lang === want && !autoFailed.has(x.id));
     if (s) {
       subAuto = true;
       pickSub(s.id, false);
@@ -1386,6 +1398,10 @@
   async function pickSub(sid: string, manual = true) {
     if (sid === subSel) return;
     subSel = sid;
+    subByHand = manual;
+    syncGen++;
+    syncState = "";
+    rawCues = [];
     cues = [];
     subHtml = "";
     subPartial = false;
@@ -1407,8 +1423,10 @@
       }
       if (subSel !== sid) return;
       subLoading = "";
-      cues = parseVtt(text);
+      rawCues = parseVtt(text);
+      cues = s.ext ? applyFit(rawCues, fitFor(sid)) : rawCues;
       renderSub();
+      if (s.ext) startSync(sid);
       // El server todavia esta extrayendo la pista: se vuelve a pedir y se reemplaza.
       subPartial = partial;
       if (partial) laterRefresh(sid);
@@ -1440,7 +1458,7 @@
       if (!r.ok) return laterRefresh(sid);
       const text = await r.text();
       if (subSel !== sid) return;
-      cues = parseVtt(text);
+      rawCues = cues = parseVtt(text);
       renderSub();
       subPartial = r.headers.get("X-Mythos-Partial") === "true";
       if (subPartial) laterRefresh(sid);
@@ -1482,6 +1500,138 @@
       return;
     }
     setSubDelay(subDelay + d, show);
+  }
+
+  // ---- sincronizacion automatica de los de OpenSubtitles (lib/subsync.ts; server: speech.rs).
+  // El server compara las lineas con la voz del archivo (o con un subtitulo interno) y devuelve
+  // velocidad y desfase por tramos: corrido, otros fps, version de cine sobre la extendida, "CD1".
+  // Solo se aplica si confia; se vuelve a pedir mientras avanza la pelicula (hay mas audio sabido
+  // y pueden aparecer cortes mas adelante). El desfase a mano se suma encima.
+
+  let fits = $state<Record<string, Fit>>(loadFits());
+  const bestVersion = loadBest();
+  /** "" = no aplica (interno, apagado, sin ffmpeg); "trying" = todavia no; "done"; "failed". */
+  let syncState = $state<"" | "trying" | "done" | "failed">("");
+  let syncGen = 0;
+  /** El subtitulo puesto lo eligio la persona (no se cambia solo por otra version). */
+  let subByHand = false;
+  /** Cuando se probaron las otras versiones de cada idioma de este archivo (ms). */
+  const versionsTried = new Map<string, number>();
+
+  const fitKey = (sid: string) => `${fileKey}|${sid}`;
+  const fitFor = (sid: string): Fit | undefined => (prefs.subSync && fileKey ? fits[fitKey(sid)] : undefined);
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  async function requestSync(raw: Cue[]): Promise<SubSync | null> {
+    const sess = info?.session_id;
+    if (!sess || info?.transcode_available === false || !raw.length) return null;
+    return api.syncSub(sess, { cues: raw.map((c) => [r2(c.start), r2(c.end)] as [number, number]), at: t, audio: audioSel ?? undefined });
+  }
+
+  function storeFit(sid: string, fit: Fit) {
+    const k = fitKey(sid);
+    delete fits[k];
+    fits[k] = fit;
+    saveFits(fits);
+  }
+
+  async function startSync(sid: string) {
+    const gen = ++syncGen;
+    syncState = "";
+    if (!prefs.subSync || !fileKey || !subs.find((x) => x.id === sid)?.ext) return;
+    const alive = () => !destroyed && gen === syncGen && subSel === sid;
+    syncState = fitFor(sid) ? "done" : "trying";
+    let tries = 0;
+    let announced = !!fitFor(sid);
+    while (alive()) {
+      let res: SubSync | null = null;
+      try {
+        res = await requestSync(rawCues);
+      } catch (e) {
+        // Sin ffmpeg, sesion vencida o un server viejo: queda lo que haya.
+        if (e instanceof ApiError && [400, 404, 405, 501].includes(e.status)) {
+          if (alive()) syncState = fitFor(sid) ? "done" : "";
+          return;
+        }
+      }
+      if (!alive()) return;
+      tries++;
+      if (res?.confident) {
+        const fit = fitOf(res);
+        const old = fitFor(sid);
+        if (differs(rawCues, old, fit)) {
+          const before = old ? offsetAt(rawCues, old, t) : 0;
+          storeFit(sid, fit);
+          cues = applyFit(rawCues, fit);
+          renderSub();
+          const now = offsetAt(rawCues, fit, t);
+          // Se avisa la primera vez y si cambia lo que se esta viendo (un corte mas adelante no).
+          if (!announced) toast(tr("player.toast.subsSynced", { d: fmtDelay(now) }));
+          else if (Math.abs(now - before) > 0.5) toast(tr("player.toast.subsResynced", { d: fmtDelay(now) }));
+        } else if (old && old.score !== fit.score) storeFit(sid, fit);
+        announced = true;
+        syncState = "done";
+        if (!subByHand) await tryVersions(sid, res, alive);
+        if (!alive()) return;
+      } else {
+        // No encaja (o todavia no se sabe): con bastante voz sabida, quizas otra version si.
+        if (!subByHand && res && tries >= 3) await tryVersions(sid, res, alive);
+        if (!alive()) return;
+        if (syncState === "trying" && tries >= 40) {
+          syncState = "failed";
+          return;
+        }
+      }
+      // Confiable: cada 2 min (sigue los cortes que aparezcan). Si no, mas seguido mientras haya
+      // audio bajado por leer.
+      await wait(res?.confident ? 120_000 : res && res.pending_s > 0 ? 20_000 : 40_000);
+    }
+  }
+
+  /** ¿Las lineas, ya sincronizadas, llegan hasta `at`? (Un "CD1" cubre solo la primera mitad.) */
+  function covers(raw: Cue[], fit: Fit, at: number): boolean {
+    const a = applyFit(raw, fit);
+    return a.length > 0 && a[0].start - 60 <= at && at <= a[a.length - 1].end + 60;
+  }
+
+  /** El subtitulo se puso solo: con bastante referencia, se prueban las otras versiones del mismo
+   *  idioma (hasta 6) y se cambia a la que encaje claramente mejor *y cubra el momento que se esta
+   *  viendo* (una de la version extendida, una entera en vez de un "CD1"). Se prueba una vez por
+   *  idioma y archivo, y de nuevo si la puesta se termino antes que la pelicula (de un "CD1" a un
+   *  "CD3"), como mucho cada 5 min. */
+  async function tryVersions(sid: string, cur: SubSync, alive: () => boolean) {
+    const s = subs.find((x) => x.id === sid);
+    if (!s?.ext || cur.known_s < 900) return;
+    const tag = `${fileKey}|${s.group}`;
+    const here = cur.confident && covers(rawCues, fitOf(cur), t);
+    const last = versionsTried.get(tag);
+    if (last !== undefined && (here || Date.now() - last < 300_000)) return;
+    versionsTried.set(tag, Date.now());
+    let best: { sub: Sub; res: SubSync } | null = null;
+    for (const o of extSubs.filter((x) => x.group === s.group && x.id !== sid).slice(0, 6)) {
+      try {
+        const raw = parseVtt(await externalSub(o.url));
+        if (!alive()) return;
+        if (!raw.length) continue;
+        const r = await requestSync(raw);
+        if (!alive()) return;
+        if (!r?.confident || !covers(raw, fitOf(r), t)) continue;
+        // Si la puesta cubre este momento, la otra tiene que ganarle con margen; si no, alcanza
+        // con que cubra.
+        const bar = best ? best.res.score : here ? cur.score * 1.15 + 5 : -Infinity;
+        if (r.score > bar) best = { sub: o, res: r };
+      } catch {}
+    }
+    if (!alive()) return;
+    if (here || best) {
+      bestVersion[`${fileKey}|${s.lang}`] = best ? best.sub.id : sid;
+      saveBest(bestVersion);
+    }
+    if (!best) return;
+    storeFit(best.sub.id, fitOf(best.res));
+    await pickSub(best.sub.id, false);
+    toast(tr("player.toast.subsBetterVersion", { n: best.sub.version }));
   }
 
   // ---- aspecto (global: va en las preferencias y viaja al server)
@@ -2470,6 +2620,12 @@
                           <button class="sbtn" onclick={() => shiftSubs(0.5)} title={tr("player.later05")} aria-label={tr("player.later05Aria")}>+0.5</button>
                           <button class="sbtn icon" onclick={() => setSubDelay(0)} disabled={subDelay === 0} title={tr("player.resetDelay")} aria-label={tr("player.resetDelay")}><RotateCcw size={14} /></button>
                         </div>
+                        {#if syncState}
+                          <div class="sync-note" class:ok={syncState === "done"} role="status" title={tr("player.sync.tip")}>
+                            {#if syncState === "trying"}<LoaderCircle size={13} class="spin" />{:else if syncState === "done"}<Check size={13} />{:else}<TriangleAlert size={13} />{/if}
+                            <span>{syncState === "trying" ? tr("player.sync.trying") : syncState === "done" ? tr("player.sync.done") : tr("player.sync.failed")}</span>
+                          </div>
+                        {/if}
                       {/if}
                       <div class="row" role="group" aria-label={tr("player.size")}>
                         <span class="rl">{tr("player.size")}</span>
@@ -3380,6 +3536,17 @@
     color: var(--on-media);
   }
   .val.off {
+    color: var(--accent);
+  }
+  .sync-note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 4px 6px;
+    font-size: 11.5px;
+    color: var(--on-media-2);
+  }
+  .sync-note.ok {
     color: var(--accent);
   }
   .chips {

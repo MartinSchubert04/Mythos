@@ -62,6 +62,7 @@ export default {
   "account.subs.large": "Grande",
   "account.subs.huge": "Enorme",
   "account.subs.always": "También cuando el audio ya está en ese idioma",
+  "account.subs.sync": "Sincronizar solos los de OpenSubtitles con el audio",
   "account.subs.preview": "Así se van a ver los subtítulos.",
 
   // ---- Ajustes → Real-Debrid

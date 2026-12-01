@@ -282,6 +282,7 @@
         </div>
       </div>
       <Switch bind:checked={prefs.subAlways} onchange={() => savePrefs()} disabled={!prefs.subLang}>{t("account.subs.always")}</Switch>
+      <Switch bind:checked={prefs.subSync} onchange={() => savePrefs()}>{t("account.subs.sync")}</Switch>
       <div class="sub-preview">
         <span style="font-size: calc(clamp(18px, 2.4vw, 40px) * {prefs.subSize / 100} * 0.7)">{t("account.subs.preview")}</span>
       </div>

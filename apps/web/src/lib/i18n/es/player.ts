@@ -35,6 +35,13 @@ export default {
   "player.toast.compat": "Cambiando a reproducción compatible…",
   "player.toast.reconnecting": "Reconectando la reproducción…",
   "player.toast.subsFailed": "No se pudieron cargar esos subtítulos",
+  "player.toast.subsSynced": "Subtítulos sincronizados con el audio ({d})",
+  "player.toast.subsResynced": "Subtítulos resincronizados ({d})",
+  "player.toast.subsBetterVersion": "Subtítulos: puse la versión {n}, que encaja mejor con este archivo",
+  "player.sync.trying": "Sincronizando con el audio…",
+  "player.sync.done": "Sincronizado con el audio",
+  "player.sync.failed": "No se pudo sincronizar solo: ajustá el desfase a mano",
+  "player.sync.tip": "Mythos compara las líneas con las voces de la película y las corre solo, también si el subtítulo es de otra versión (extendida, de cine) o de otros fps. El desfase de arriba se suma encima.",
   "player.copyFailed": "No se pudo copiar el link",
 
   // lo que aparece un momento en el medio

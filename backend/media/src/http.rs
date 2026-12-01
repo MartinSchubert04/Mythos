@@ -23,6 +23,7 @@ pub fn public_router(engine: Arc<Engine>) -> Router {
         .route("/{session}/status", get(status))
         .route("/{session}/hls/index.m3u8", get(hls_index))
         .route("/{session}/hls/{segment}", get(hls_segment))
+        .route("/{session}/subs/sync", axum::routing::post(subs_sync))
         .route("/{session}/subs/{file}", get(subs))
         .route("/{session}/thumbs", get(thumbs_index))
         .route("/{session}/thumbs/{file}", get(thumbs_image))
@@ -98,6 +99,18 @@ async fn subs(State(e): St, Path((id, file)): Path<(String, String)>) -> Respons
         return coded_error(StatusCode::NOT_FOUND, crate::Coded::new("sub_not_found", "subtitle not found"));
     };
     crate::subs::serve(&e, s, idx).await
+}
+
+/// Sincronizar un subtítulo externo (`speech.rs`). Sin ffmpeg, 501: la UI deja el retraso a mano.
+async fn subs_sync(State(e): St, Path(id): Path<String>, body: Result<Json<crate::speech::SyncRequest>, axum::extract::rejection::JsonRejection>) -> Response {
+    if !e.tools.ffmpeg {
+        return no_ffmpeg();
+    }
+    let Some(s) = e.session(&id) else { return not_found() };
+    match body {
+        Ok(Json(req)) => crate::speech::sync(&e, s, req).await,
+        Err(err) => stream::json_error(StatusCode::BAD_REQUEST, err.body_text()),
+    }
 }
 
 /// Miniaturas para la vista previa al adelantar (`thumbs.rs`). Sin ffmpeg, 501: la UI sigue sin.

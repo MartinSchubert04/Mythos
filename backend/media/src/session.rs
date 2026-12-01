@@ -83,6 +83,7 @@ pub struct PlaySession {
     pub hls: tokio::sync::Mutex<Option<crate::hls::HlsJob>>,
     pub subs: crate::subs::SubsState,
     pub thumbs: crate::thumbs::ThumbsState,
+    pub speech: crate::speech::SpeechState,
     pub tmp_dir: PathBuf,
 }
 
@@ -121,6 +122,7 @@ impl PlaySession {
             hls: tokio::sync::Mutex::new(None),
             subs: Default::default(),
             thumbs: Default::default(),
+            speech: Default::default(),
             tmp_dir,
         }
     }
